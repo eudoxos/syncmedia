@@ -1,10 +1,3 @@
-import { VidstackPlayer, VidstackPlayerLayout } from 'https://cdn.vidstack.io/player.core';
-
-/* polyfill for fragment links */
-/*
-// does not work well (hangs?) plus ff ESR will support it soon natively (others do already)
-if (!('fragmentDirective' in document)) { import('https://cdn.jsdelivr.net/npm/text-fragments-polyfill@6.3.0/dist/text-fragments.min.js'); }
-*/
 
 class Timestamp{
 	time = -1;
@@ -60,7 +53,8 @@ class SyncMedia {
 		//const url=new URL(uri); // this fails with "../dir/file.opus" (invalid URL)
 		//const p=url.pathname;
 		const p=uri.split('#')[0].split('?')[0];
-		if(p.endsWith('.mp3') || p.endsWith('.m4a') || p.endsWith('.opus') || p.endsWith('.webm')) return 'audio';
+		if(p.endsWith('.mp3') || p.endsWith('.m4a') || p.endsWith('.opus') || p.endsWith('.webm')) return 'wavesurfer';
+         //'audio';
 		return 'vidstack';
 		// console.log(`getMediaType(${uri})`);
 		// if(uri.startsWith("https://youtube.com/") || uri.startsWith("https://www.youtube.com/") || uri.startsWith("https://youtu.be/")) return "vidstack";
@@ -104,18 +98,36 @@ class SyncMedia {
                } else continue;
                console.assert(node.nodeType===Node.ELEMENT_NODE);
                // console.log(node);
-               node.classList.add(`syncmedia-span-${this.timestamps.length%2}`);
+               // node.classList.add(`syncmedia-span-${this.timestamps.length%2}`);
                spans.push(node);
             }
          };
-			this.timestamps.push(new Timestamp(parseInt(match[1]),a,spans));
+         // console.log(match[1],a,spans);
+         this.timestamps.push(new Timestamp(parseInt(match[1]),a,spans));
 		}
 	}
+
+   /* common callbacks for audio */
+	audioOnplay(div) {
+      /* pause all other players */
+      for(let sm of SyncMedia.instances){
+         // console.log(sm);
+         if(sm!=this){ sm.pause(); }
+      }
+      if(div.getAttribute("data-show")===null) div.style.display="block";
+      div.classList.add("sticky-top"); div.classList.add("sticky-bottom"); div.classList.add("syncmedia-player-playing"); div.zIndex="2000";
+   };
+   audioOnpause(div) {
+      if(div.getAttribute("data-show")===null) div.style.display="none";
+      div.classList.remove("sticky-top"); div.classList.remove("sticky-bottom"); div.classList.remove("syncmedia-player-playing"); div.zIndex="";
+   };
+
 
 	async makePlayer(div){
 		/* TODO: hide player only when :show: was not given in the source (must be passed via an extra class) */
 		// div.style.display="none";
 		console.log(`Creating player of type ${this.mediaType}.`);
+      const uri=this.div.getAttribute('data-uri');
 		switch(this.mediaType){
 			case "audio": {
 				let pl=document.createElement('audio');
@@ -126,29 +138,42 @@ class SyncMedia {
 				source.type='audio/mp3'; // TODO: adjust by URI
 				pl.appendChild(source);
 				div.appendChild(pl);
-				pl.children[0].src=div.getAttribute("data-uri");
+				pl.children[0].src=uri;
 				pl.load(); // if src changed, needs to be reloaded (otherwise previous href will be played)
 				pl.currentTime=Number.parseInt(div.getAttribute("data-offset")??"0")??0;
-				pl.onplay = function() {
-					/* pause all other players */
-					for(let sm of SyncMedia.instances){ if(sm.player!=this) sm.pause(); }
-					if(div.getAttribute("data-show")===null) div.style.display="block";
-					div.classList.add("sticky-top"); div.classList.add("sticky-bottom"); div.zIndex=2000;
-				};
-				pl.onpause = function() {
-					if(div.getAttribute("data-show")===null) div.style.display="none";
-					div.classList.remove("sticky-top"); div.classList.remove("sticky-bottom"); div.zIndex=0;
-				};
+				pl.onplay = () => this.audioOnplay(div);
+				pl.onpause = () => this.audioOnpause(div);
 				return pl;
 			}
+         case "wavesurfer": {
+            const WaveSurfer=(await import('https://unpkg.com/wavesurfer.js@7.12.12/dist/wavesurfer.esm.js')).default;
+            const Hover=(await import('https://unpkg.com/wavesurfer.js@7.12.12/dist/plugins/hover.esm.js')).default;
+            const hover=Hover.create({labelColor:'#ff8888',labelBackground:'#333333bb',labelPreferLeft:true,labelSize:'1rem'});
+            const etag=(await fetch(uri,{method:'HEAD',cache:'no-cache'})).headers.get('ETag');
+            const cached=JSON.parse(localStorage.getItem('peaks:'+uri)||'null');
+            //if(cached && cached.etag==etag){ console.log('Re-using stored peaks!',cached.peaks); }
+            const pl=WaveSurfer.create({container:this.div,url:uri,dragToSeek:true,mediaControls:true,crossOrigin:'anonymous',height:30,plugins:[hover]
+               ,...(cached?.etag===etag && {peaks:cached.peaks,duration:cached.duration})
+            });
+            if(!cached) pl.once('decode',duration => {localStorage.setItem('peaks:'+uri,JSON.stringify({etag,peaks:pl.exportPeaks(),duration})); });
+            pl.on('play',()=>this.audioOnplay(div));
+            pl.on('pause',()=>this.audioOnpause(div));
+            pl.on('dblclick',()=>pl.play());
+            pl.on('click',()=>pl.play());
+            return pl;
+         }
 			case "vidstack": {
+            const vidstack=await import('https://cdn.vidstack.io/player.core');
+            // import { VidstackPlayer, VidstackPlayerLayout } from ;
 				this.div.setAttribute("id",this.tag);
 				// let pl=await VidstackPlayer.create({target:this.div,src:div.getAttribute('data-uri'),layout: new VidstackPlayerLayout({})});
-				let pl=await VidstackPlayer.create({target:this.div,src:div.getAttribute('data-uri'),layout: new VidstackPlayerLayout({})});
+				let pl=await vidstack.VidstackPlayer.create({target:this.div,src:div.getAttribute('data-uri'),layout: new vidstack.VidstackPlayerLayout({})});
 				// avoid automatic fullscreen on mobile: https://github.com/vidstack/player/issues/1504
 				// does not work with Fennec (android) anyway...
 				pl.setAttribute('playsinline','');
 				pl.setAttribute('webkit-playsinline','');
+            pl.onplay = function(){ div.classList.add("sticky-top"); div.classList.add("syncmedia-player-playing"); div.zIndex="2000"; };
+            pl.onpause = function(){ div.classList.add("sticky-top"); div.classList.remove("syncmedia-player-playing"); div.zIndex=""; };
 				div.style.display="block"; div.style.position="sticky"; div.classList.add("sticky-top"); div.zIndex=2000;
 				return pl;
 			}
@@ -174,6 +199,8 @@ class SyncMedia {
 				console.debug('Seeking to:',tNew,pl.currentTime);
 				pl.play();
 				break;
+         case "wavesurfer":
+            pl.pause(); for(let sm of SyncMedia.instances) sm.pause(); pl.setTime(tNew); pl.play(); break;
 			case "vidstack":
 				pl.currentTime=tNew;
 				pl.paused=false;
@@ -185,14 +212,17 @@ class SyncMedia {
 		return false; // don't follow the HREF
 	};
 	getCurrentTime(){
+      if(this.player.paused) return -1;
 		switch(this.mediaType){
-			case "audio": return (this.player.paused ? -1 : this.player.currentTime);
-			case "vidstack": return (this.player.paused ? -1 : this.player.currentTime);
+			case "audio": return this.player.currentTime;
+         case "wavesurfer": return this.player.getCurrentTime();
+			case "vidstack": return this.player.currentTime;
 		}
 	}
 	pause(){
 		switch(this.mediaType){
 			case "audio": if(!this.player.paused) this.player.pause(); return;
+         case "wavesurfer": this.player.pause(); return;
 			case "vidstack": this.player.pause(); return;
 		}
 	}
@@ -212,7 +242,6 @@ class Emphasis{
 		// console.warn(SyncMedia.instances);
 		let ssm = SyncMedia.instances.filter(function(sm){ return sm.getCurrentTime()>=0; });
 		console.assert(ssm.length <= 1);
-		// console.log('Active players:',ssm)
 		if(ssm.length==0) return undefined;
 		let sm = ssm[0];
 		let time = sm.getCurrentTime();
@@ -233,84 +262,73 @@ class Emphasis{
 	emphasize(){
 		const ts=this.getActiveTimestamp();
 		if(ts === undefined){ this.removeEmphasis(); return; }
-		// console.log(ts);
       if(ts.spans.length>0 && ts.spans[0]==this.spansPlaying[0]) return;
       this.removeEmphasis();
       for(const span of ts.spans) span.classList.add('syncmedia-currently-playing');
+      if(document.documentElement.dataset.syncmediaFollow){ ts.spans[0].scrollIntoView({behavior:'auto',block:'nearest',inline:'nearest'}); }
       this.spansPlaying=ts.spans;
 	}
 };
 
 
 
-class ToggleTimestamps {
+class SyncmediaShowSwitcher {
+   static states=['symbol','timestamp','hidden'];
 	constructor(){
-		let buttons=document.getElementsByClassName('article-header-buttons')[0];
-		if(buttons===undefined){ console.warn('Not adding timestamp toggle; no element with article-header-buttons class'); return; }
-		let button=document.createElement('button');
-		button.classList.add('btn','btn-sm','navbar-btn','syncmedia-hide-button');
-		button.innerHTML='<i class="fa-solid fa-lg fa-stopwatch"/>';
-		console.info(button.innerHTML);
-		buttons.insertBefore(button,buttons.firstChild);
-		button.addEventListener("click",this.toggleTimestamps);
+      this.setShow(localStorage.getItem('syncmedia-show') ?? SyncmediaShowSwitcher.states[0]);
+      document.querySelectorAll(".syncmedia-switch-button").forEach((el) => { el.addEventListener("click", () => this.nextShow() ); });
 	}
-	toggleTimestamps(){
-		let hide='syncmedia-hide-timestamps';
-		if(document.body.classList.contains(hide)){ console.warn("showing timestamps",document.body.classList); document.body.classList.remove(hide); }
-		else{ console.warn("hiding timestamps",document.body.classList); document.body.classList.add(hide); }
+	setShow(state){
+      if(!SyncmediaShowSwitcher.states.includes(state)) state='';
+      if(state===''){ localStorage.removeItem('syncmedia-show'); delete document.documentElement.dataset.syncmediaShow; return; }
+      document.documentElement.dataset.syncmediaShow=state;
+      localStorage.setItem('syncmedia-show',state);
+   }
+	nextShow(){
+      console.log('nextShow');
+      const s = SyncmediaShowSwitcher.states;
+      const cur = localStorage.getItem('syncmedia-show') ?? document.documentElement.dataset.syncmediaShow ?? s[0];
+      this.setShow(s[(s.indexOf(cur)+1)%s.length]);
 	}
 };
 
-
+class SyncmediaFollowToggle{
+   constructor(){
+      this.setFollow(localStorage.getItem('syncmedia-follow'));
+      document.querySelectorAll(".syncmedia-follow-button").forEach((el) => { el.addEventListener("click", () => this.toggle() ); });
+   }
+   setFollow(state){
+      if(!state){ localStorage.removeItem('syncmedia-follow'); delete document.documentElement.dataset.syncmediaFollow; }
+      else { localStorage.setItem('syncmedia-follow',true); document.documentElement.dataset.syncmediaFollow=true; }
+   }
+   toggle(){
+      console.log('toggle');
+      if(document.documentElement.dataset.syncmediaFollow) this.setFollow(undefined);
+      else this.setFollow(true);
+   }
+}
 
 
 document.addEventListener("DOMContentLoaded", async() => {
 
-	// toggle timestamps icon
-	new ToggleTimestamps();
 	/* construct player instances in <div class="syncmedia-player"> */
-	console.log('Iterating over all syncmedia-player divs');
+	// console.log('Iterating over all syncmedia-player divs');
 	for(let div of Array.from(document.querySelectorAll("div.syncmedia-player"))){
 		console.log(div)
 		SyncMedia.instances.push(await SyncMedia.make(div));
 	}
+	if(SyncMedia.instances.length==0){
+      // hide all syncmedia icons in the navbar, if present
+      document.querySelectorAll(".syncmedia-follow-button").forEach((el) => { el.parentElement.style.display="none"; });
+      document.querySelectorAll(".syncmedia-switch-button").forEach((el) => { el.parentElement.style.display="none"; });
+      return;
+   };
+
+   // toggle timestamps icon
+   new SyncmediaShowSwitcher();
+   new SyncmediaFollowToggle();
+
 	/* construct a single emphasizer instance */
 	Emphasis.instance = new Emphasis();
-	/*
-		// for each section, find time range and add play icon next to the title
-		let sections = document.querySelectorAll("section");
-		for (let sect of sections){
-			console.warn(sect);
-			let hhx=sect.querySelectorAll(":scope > h1,h2,h3,h4,h5,h6");
-			if(hhx.len==0) continue; // ??
-			let hx=hhx[0];
-			// if(hx.tagName=='H1') continue;
-			let m0=syncmediaInside(sect)
-			if(!m0) continue;
-			// console.info("m0",m0);
-			let s=sect;
-			let sNext=null;
-			while(s && !sNext){
-				sNext=s.nextElementSibling;
-				if(!sNext) s=s.parentElement;
-			}
-			console.info('→',sNext);
-			let [id0,t0]=syncmediaIdTime(m0.href);
-			var id1,t1;
-			let m1=syncmediaInside(sNext);
-			if(m1==null) t1=null;
-			else{
-				[id1,t1]=syncmediaIdTime(m1.href);
-			if(id0!=id1) t1=null; // play till the end of audio id0
-			id1=null;
-			}
-			console.info(id0,t0,t1);
-			var a=document.createElement('a');
-			a.appendChild(document.createTextNode('[PLAY]'));
-			a.href='https://'+id0+'#t='+t0.toString()+(t1?','+t1.toString():'');
-			a.addEventListener("click", myOpenAudioInPlayer)
-			hx.appendChild(a);
-		}
-*/
 });
 

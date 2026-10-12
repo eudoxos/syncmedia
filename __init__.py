@@ -1,5 +1,6 @@
 from docutils import nodes
 from docutils.parsers.rst import Directive, directives
+import os.path
 
 INLINE_PLAYER=True
 
@@ -85,7 +86,7 @@ def visit_syncmedia_node_html(self,node):
         uri=self.config.syncmedia_prefix+node['uri']
         node['classes']+=['syncmedia-player']
         data={'data-uri':uri};
-        if node.get('show',False): data['data-show']=''
+        if node.get('show',False) or self.config.syncmedia_player_show_all: data['data-show']=''
         if (offset:=node.get('offset',0))>0: data['data-offset']=offset
         self.body.append(self.starttag(node,'div','',**data)) # ,**{'class':'syncmedia-player'}))
     else:
@@ -100,19 +101,21 @@ def depart_syncmedia_node_html(self,node):
 
 def visit_syncmedia_node_text(self,node): pass
 
-_jss,_csss=['syncmedia.js'],['syncmedia.css','https://cdn.vidstack.io/player/theme.css','https://cdn.vidstack.io/player/video.css']
+_jss,_csss=['syncmedia.js'],['syncmedia.css','switcher.css','https://cdn.vidstack.io/player/theme.css','https://cdn.vidstack.io/player/video.css']
+
 def copy_asset_files(app,exc):
     from sphinx.util.fileutil import copy_asset
-    import os.path
+
     if exc: return # build failed
     static=os.path.dirname(__file__)+'/static/'
     for asset in _jss+_csss:
-        copy_asset(static+asset, os.path.join(app.outdir, '_static'))
+        copy_asset(static+asset, os.path.join(app.outdir, '_static'), force=True)
 
 
 def setup(app):
     app.add_config_value('syncmedia_prefix', '', 'html',types=[str])
     app.add_config_value('syncmedia_hide', False, 'html',types=[bool])
+    app.add_config_value('syncmedia_player_show_all',False,'html',types=[bool])
     app.add_role('sync',sync_timestamp_role)
     app.add_directive('syncmedia',SyncMediaDirective)
     app.add_node(syncmedia_node,
@@ -125,5 +128,7 @@ def setup(app):
     # this must be done before copy_asset files, when the build is already finished and js/css would not be mentioned in the HTML file
     for js in _jss: app.add_js_file(js,type='module')
     for css in _csss: app.add_css_file(css)
+    # add template for hide button
+    app.config.templates_path.append(os.path.dirname(__file__)+'/templates')
 
     return dict(parallel_read_safe=True)

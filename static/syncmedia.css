@@ -3,12 +3,18 @@ div.header-article-items__start{
   flex: 1 1 auto;
 }
 
-/* styling timestamps */
-a.syncmedia.reference.external {
-  /* border-style: solid;
-  border-width: 1px; */
-  font-size: 70%;
+
+/* if sticky-top and sticky-bottom don't work for active player, try this as well */
+.bd-content .syncmedia-player-playing {
+   position: sticky;
+   top: calc(var(--pst-header-height) + 0.1rem);
+   z-index: 2000; /* above the navbar, in case the above fails */
 }
+
+.bd-article-container:has(.syncmedia-player-playing) {
+   overflow: visible !important;
+}
+
 
 div.syncmedia-show { margin-right: 1rem; }
 /* loudspeaker icon bigger, not like a timestamp which is smaller */
@@ -16,22 +22,22 @@ div.syncmedia-show a.syncmedia.reference.external{
   font-size: 200%;
 }
 
-/* hide timestamps when the body class is set */
-body.syncmedia-hide-timestamps a.syncmedia.reference.external{
-  display:none;
+
+.syncmedia-currently-playing {
+   text-decoration-line: underline;
+   text-decoration-style: double;
+   text-decoration-color: var(--pst-color-target);
+   color: var(--pst-color-attention);
 }
 
+/* styling timestamps */
 
-/* strike out the icon when timestamps are hidden */
-/* https://stackoverflow.com/a/65006663 */
-.syncmedia-hide-button{ position: relative; }
-body.syncmedia-hide-timestamps .syncmedia-hide-button::after {
-  position: absolute;
-  content: " ";
-  left: 0%;
-  top: -5%;
-  width: 100%;
-  height: 110%;
-  clip-path: polygon(0 20%, 20% 0, 100% 80%, 80% 100%);
-  background-color: rgba(130, 10, 10, 0.75);
+a.syncmedia.reference.external { user-select: none; }
+html:not([data-syncmedia-show])  a.syncmedia.reference.external,
+html[data-syncmedia-show="timestamp"] a.syncmedia.reference.external{
+   font-size: 70%;
 }
+html[data-syncmedia-show="symbol"] a.syncmedia.reference.external::after {content: "►"; display: inline-block; font-size: .7rem; top: -.25rem; }
+html[data-syncmedia-show="symbol"] a.syncmedia.reference.external { font-size: 0; display: inline-block; position: relative; /* make the click target larger */ height: 2em;}
+html[data-syncmedia-show="hidden"] a.syncmedia.reference.external { display: none; }
+

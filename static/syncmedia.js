@@ -212,7 +212,9 @@ class SyncMedia {
 		return false; // don't follow the HREF
 	};
 	getCurrentTime(){
-      if(this.player.paused) return -1;
+      // WaveSurfer has no .paused property, only isPlaying()
+      const paused = this.mediaType==="wavesurfer" ? !this.player.isPlaying() : this.player.paused;
+      if(paused) return -1;
 		switch(this.mediaType){
 			case "audio": return this.player.currentTime;
          case "wavesurfer": return this.player.getCurrentTime();
@@ -250,10 +252,10 @@ class Emphasis{
 		let time = sm.getCurrentTime();
 		// console.log('Current time:',time);
       // FIXME: sm.timestamps are sorted, use better search
-		for(var i=0; i < sm.timestamps.length-1; i++){
-			// console.log(`${sm.timestamps[i].time} <= ${time} < ${sm.timestamps[i+1].time}`);
-			if(sm.timestamps[i].time<=time && sm.timestamps[i+1].time>time){
-				// console.log('HERE!')
+		// the last timestamp lasts until the end of the media
+		for(let i=0; i < sm.timestamps.length; i++){
+			const next = sm.timestamps[i+1]?.time ?? Infinity;
+			if(sm.timestamps[i].time<=time && time<next){
 				return sm.timestamps[i];
 			}
 		}
@@ -261,6 +263,7 @@ class Emphasis{
 	}
 	removeEmphasis(){
       for(const span of this.spansPlaying) span.classList.remove('syncmedia-currently-playing');
+      this.spansPlaying = [];
    }
 	emphasize(){
 		const ts=this.getActiveTimestamp();

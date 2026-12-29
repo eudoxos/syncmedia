@@ -53,7 +53,7 @@ class SyncMedia {
 		//const url=new URL(uri); // this fails with "../dir/file.opus" (invalid URL)
 		//const p=url.pathname;
 		const p=uri.split('#')[0].split('?')[0];
-		if(p.endsWith('.mp3') || p.endsWith('.m4a') || p.endsWith('.opus') || p.endsWith('.webm')) return 'wavesurfer';
+		if(p.endsWith('.mp3') || p.endsWith('.m4a') || p.endsWith('.opus') || p.endsWith('.webm') || p.endsWith('.ogg') || p.endsWith('.wav') || p.endsWith('.flac')) return 'wavesurfer';
          //'audio';
 		return 'vidstack';
 		// console.log(`getMediaType(${uri})`);
@@ -118,11 +118,11 @@ class SyncMedia {
          if(sm!=this){ sm.pause(); }
       }
       if(div.getAttribute("data-show")===null) div.style.display="block";
-      div.classList.add("sticky-top"); div.classList.add("sticky-bottom"); div.classList.add("syncmedia-player-playing"); div.zIndex="2000";
+      div.classList.add("sticky-top"); div.classList.add("sticky-bottom"); div.classList.add("syncmedia-player-playing"); div.style.zIndex="2000";
    };
    audioOnpause(div) {
       if(div.getAttribute("data-show")===null) div.style.display="none";
-      div.classList.remove("sticky-top"); div.classList.remove("sticky-bottom"); div.classList.remove("syncmedia-player-playing"); div.zIndex="";
+      div.classList.remove("sticky-top"); div.classList.remove("sticky-bottom"); div.classList.remove("syncmedia-player-playing"); div.style.zIndex="";
    };
 
 
@@ -175,9 +175,9 @@ class SyncMedia {
 				// does not work with Fennec (android) anyway...
 				pl.setAttribute('playsinline','');
 				pl.setAttribute('webkit-playsinline','');
-            pl.onplay = function(){ div.classList.add("sticky-top"); div.classList.add("syncmedia-player-playing"); div.zIndex="2000"; };
-            pl.onpause = function(){ div.classList.add("sticky-top"); div.classList.remove("syncmedia-player-playing"); div.zIndex=""; };
-				div.style.display="block"; div.style.position="sticky"; div.classList.add("sticky-top"); div.zIndex=2000;
+            pl.onplay = function(){ div.classList.add("sticky-top"); div.classList.add("syncmedia-player-playing"); div.style.zIndex="2000"; };
+            pl.onpause = function(){ div.classList.add("sticky-top"); div.classList.remove("syncmedia-player-playing"); div.style.zIndex=""; };
+				div.style.display="block"; div.style.position="sticky"; div.classList.add("sticky-top"); div.style.zIndex=2000;
 				return pl;
 			}
 			default:
@@ -211,7 +211,7 @@ class SyncMedia {
 			default:
 				console.error("mediaType not one of 'audio','vidstack'?",this.mediaType);
 		};
-		Emphasis.instance.emphasize();
+		Emphasis.instance?.emphasize(); // not there yet while players are loading
 		return false; // don't follow the HREF
 	};
 	getCurrentTime(){

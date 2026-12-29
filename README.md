@@ -8,7 +8,7 @@ This extension defines two user-facing elements:
 
    - `show`: whether the source itself should be shown in the document; this is a large loudspeaker in HTML, and QR code in LaTeX (with URL on the side). Off by default.
    - `offset`: time (in seconds or hh:mm:ss) which will be added to `sync` marks when starting playback. Zero by default.
-   - `duration`: free-form informatinve string which will be added as an extra text to the LaTeX QR code.
+   - `duration`: free-form informative string; accepted, but not used at the moment.
 
 * `sync` role, taking a timestamp as parameter (e.g. `1:03:43` or `3:45`). The parameters must be non-decreasing. The sync role renders in the output as follows:
 
@@ -20,7 +20,6 @@ This extension defines two user-facing elements:
 
 ## Notes
 
-* The extension injects the [text fragments polyfill](https://github.com/GoogleChromeLabs/text-fragments-polyfill), so hyperlink created with e.g. “Copy link to selected text” will correctly open even with browsers which don't support those links natively (especially [Firefox](https://developer.mozilla.org/en-US/docs/Web/URI/Fragment/Text_fragments)).
 * The audio player in HTML will position itself in the header of the page. This will very likely work only with the `sphinxbook` theme.
 * When sync points are hidden, the highlight of the current section will not work.
 * There is no guarantee about anything whatsoever.

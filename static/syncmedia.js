@@ -111,12 +111,13 @@ class SyncMedia {
 	}
 
    /* common callbacks for audio */
-	audioOnplay(div) {
-      /* pause all other players */
+	pauseOthers() {
       for(let sm of SyncMedia.instances){
-         // console.log(sm);
          if(sm!=this){ sm.pause(); }
       }
+   }
+	audioOnplay(div) {
+      this.pauseOthers();
       if(div.getAttribute("data-show")===null) div.style.display="block";
       div.classList.add("sticky-top"); div.classList.add("sticky-bottom"); div.classList.add("syncmedia-player-playing"); div.style.zIndex="2000";
    };
@@ -175,7 +176,7 @@ class SyncMedia {
 				// does not work with Fennec (android) anyway...
 				pl.setAttribute('playsinline','');
 				pl.setAttribute('webkit-playsinline','');
-            pl.onplay = function(){ div.classList.add("sticky-top"); div.classList.add("syncmedia-player-playing"); div.style.zIndex="2000"; };
+            pl.onplay = () => { this.pauseOthers(); div.classList.add("sticky-top"); div.classList.add("syncmedia-player-playing"); div.style.zIndex="2000"; };
             pl.onpause = function(){ div.classList.add("sticky-top"); div.classList.remove("syncmedia-player-playing"); div.style.zIndex=""; };
 				div.style.display="block"; div.style.position="sticky"; div.classList.add("sticky-top"); div.style.zIndex=2000;
 				return pl;
@@ -228,7 +229,7 @@ class SyncMedia {
 		switch(this.mediaType){
 			case "audio": if(!this.player.paused) this.player.pause(); return;
          case "wavesurfer": this.player.pause(); return;
-			case "vidstack": this.player.pause(); return;
+			case "vidstack": if(!this.player.paused) this.player.pause(); return;
 		}
 	}
 	isPlaying(){

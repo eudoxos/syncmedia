@@ -125,7 +125,7 @@ class SyncMedia {
 				console.debug('Non-audio tagged hyperlink?',a.href);
 				continue;
 			}
-			console.assert(this.div.hasAttribute('data-provider') || SyncMedia.getMediaType(a.href)==this.mediaType);
+			console.assert(this.mediaType==='audio' || this.div.hasAttribute('data-provider') || SyncMedia.getMediaType(a.href)==this.mediaType);
 			/* arm the timestamp */
 			a.addEventListener("click", async(ev) => this.timestampClicked(ev));
          let spans=[];
@@ -192,22 +192,27 @@ class SyncMedia {
 				pl.controls=true;
 				pl.autoplay=false;
 				pl.style='width: 100%;';
-				var source=document.createElement('source');
-				source.type='audio/mp3'; // TODO: adjust by URI
-				pl.appendChild(source);
+				// no crossorigin attribute: playback then works without CORS headers
+				pl.src=uri; // the browser detects the format
 				div.appendChild(pl);
-				pl.children[0].src=uri;
-				pl.load(); // if src changed, needs to be reloaded (otherwise previous href will be played)
 				pl.currentTime=Number.parseInt(div.getAttribute("data-offset")??"0")??0;
 				pl.onplay = () => this.audioOnplay(div);
 				pl.onpause = () => this.audioOnpause(div);
 				return pl;
 			}
          case "wavesurfer": {
+            /* WaveSurfer reads the file from JavaScript, which other sites must allow (CORS);
+               if they don't, a plain <audio> element can still play it, only without waveform */
+            let etag;
+            try{ etag=(await fetch(uri,{method:'HEAD',cache:'no-cache'})).headers.get('ETag'); }
+            catch(err){
+               console.warn(`Cannot fetch ${uri}, using <audio> without waveform:`,err);
+               this.mediaType='audio';
+               return this.makePlayer(div);
+            }
             const WaveSurfer=(await import('https://unpkg.com/wavesurfer.js@7.12.12/dist/wavesurfer.esm.js')).default;
             const Hover=(await import('https://unpkg.com/wavesurfer.js@7.12.12/dist/plugins/hover.esm.js')).default;
             const hover=Hover.create({labelColor:'#ff8888',labelBackground:'#333333bb',labelPreferLeft:true,labelSize:'1rem'});
-            const etag=(await fetch(uri,{method:'HEAD',cache:'no-cache'})).headers.get('ETag');
             const cached=JSON.parse(localStorage.getItem('peaks:'+uri)||'null');
             //if(cached && cached.etag==etag){ console.log('Re-using stored peaks!',cached.peaks); }
             const pl=WaveSurfer.create({container:this.div,url:uri,dragToSeek:true,mediaControls:true,crossOrigin:'anonymous',height:30,plugins:[hover]

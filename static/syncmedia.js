@@ -232,9 +232,6 @@ class SyncMedia {
 			case "vidstack": if(!this.player.paused) this.player.pause(); return;
 		}
 	}
-	isPlaying(){
-      return this.div.classList.contains('syncmedia-player-playing');
-   }
 };
 
 
@@ -249,7 +246,7 @@ class Emphasis{
 	};
 	getActiveTimestamp(){
 		// console.warn(SyncMedia.instances);
-		let ssm = SyncMedia.instances.filter(function(sm){ return sm.isPlaying(); });
+		let ssm = SyncMedia.instances.filter(function(sm){ return sm.getCurrentTime()>=0; });
 		console.assert(ssm.length <= 1);
 		if(ssm.length==0) return undefined;
 		let sm = ssm[0];

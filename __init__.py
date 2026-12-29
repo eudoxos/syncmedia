@@ -1,6 +1,7 @@
 from docutils import nodes
 from docutils.parsers.rst import Directive, directives
 import os.path
+from urllib.parse import urlsplit, urlunsplit
 
 INLINE_PLAYER=True
 
@@ -19,6 +20,7 @@ class SyncMediaDirective(Directive):
         'show': directives.flag,
         'duration': directives.unchanged,
         'offset': directives.unchanged,
+        'provider': lambda arg: directives.choice(arg,('playerjs',)),
     }
     def run(self):
         for opt in ('duration','offset'):
@@ -39,6 +41,15 @@ def ss2hms(ss):
     if ss<3600: return f'{ss//60:02}:{ss%60:02}'
     return f'{ss//3600}:{(ss%3600)//60:02}:{ss%60:02}'
 
+
+def timestamp_uri(uri,seconds):
+    '''Link to *uri* starting at *seconds*. syncmedia.js reads the #t= fragment; Bunny only honours
+    the ?t= parameter, which makes the link work without JavaScript (and from PDF).'''
+    u=urlsplit(uri)
+    if u.netloc=='iframe.mediadelivery.net':
+        query='&'.join(([u.query] if u.query else [])+[f't={seconds}'])
+        uri=urlunsplit(u._replace(query=query,fragment=''))
+    return f'{uri}#t={seconds}'
 
 def sync_timestamp_role(name,rawtext,text,lineno,inliner,options={},content=[]):
     try: ss=hms2ss(text)
@@ -64,7 +75,7 @@ def process_syncmedia_nodes(app, doctree, fromdocname):
         # print(syncmedia_last_uri,node['refuri'])
         if syncmedia_last_node is None: raise RuntimeError(f'{fromdocname} has no syncmedia directive prior to sync timestamp (line {node.line}).')
         playerTimeSec=str(int(hms2ss(node['refuri'])+syncmedia_last_node.get('offset',0)))
-        node['refuri']=app.config.syncmedia_prefix+syncmedia_last_node['uri']+'#t='+playerTimeSec
+        node['refuri']=timestamp_uri(app.config.syncmedia_prefix+syncmedia_last_node['uri'],playerTimeSec)
         node['classes']+=[f'syncmedia-player-no-{counter}']
 
 
@@ -88,6 +99,7 @@ def visit_syncmedia_node_html(self,node):
         data={'data-uri':uri};
         if node.get('show',False) or self.config.syncmedia_player_show_all: data['data-show']=''
         if (offset:=node.get('offset',0))>0: data['data-offset']=offset
+        if 'provider' in node: data['data-provider']=node['provider']
         self.body.append(self.starttag(node,'div','',**data)) # ,**{'class':'syncmedia-player'}))
     else:
         if not 'show' in node: raise nodes.SkipNode

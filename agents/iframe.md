@@ -1,6 +1,6 @@
 # Embedded (iframe) videos in syncmedia
 
-Status: idea only, not implemented. Paths are relative to the syncmedia repository root.
+Status: implemented for player.js (Bunny Stream). Paths are relative to the syncmedia repository root.
 
 ## Question
 

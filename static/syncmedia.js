@@ -20,6 +20,59 @@ function nextNode(n){
    return null;
 }
 
+const PLAYERJS_LIB='https://assets.mediadelivery.net/playerjs/playerjs-latest.min.js';
+let playerjsLib=undefined;
+function loadPlayerjs(){
+   playerjsLib??=new Promise((resolve,reject)=>{
+      const script=document.createElement('script');
+      script.src=PLAYERJS_LIB;
+      script.onload=()=>resolve(window.playerjs);
+      script.onerror=()=>reject(new Error(`Unable to load ${PLAYERJS_LIB}`));
+      document.head.appendChild(script);
+   });
+   return playerjsLib;
+}
+
+/* Embedded (cross-origin iframe) video speaking the player.js protocol. Its getters are
+   asynchronous, so the state is mirrored here from events. Commands only work after `ready`. */
+class PlayerjsPlayer{
+   paused=true;
+   currentTime=0;
+   ready=false;
+   pendingSeek=undefined; // timestamp clicked before the player was ready
+   constructor(playerjs,div,uri,{onplay,onpause}){
+      const url=new URL(uri,document.baseURI);
+      url.searchParams.set('autoplay','false');
+      const iframe=document.createElement('iframe');
+      iframe.src=url.href;
+      iframe.allow='autoplay; fullscreen; picture-in-picture; encrypted-media';
+      iframe.allowFullscreen=true;
+      iframe.referrerPolicy='strict-origin-when-cross-origin';
+      iframe.title='Video player';
+      div.appendChild(iframe);
+      this.player=new playerjs.Player(iframe);
+      this.player.on('ready',()=>{
+         this.ready=true;
+         this.player.on('play',()=>{ this.paused=false; onplay(); });
+         this.player.on('pause',()=>{ this.paused=true; onpause(); });
+         this.player.on('ended',()=>{ this.paused=true; onpause(); });
+         this.player.on('timeupdate',(data)=>{ this.currentTime=data.seconds; });
+         if(this.pendingSeek!==undefined) this.playFrom(this.pendingSeek);
+      });
+   }
+   playFrom(seconds){
+      this.currentTime=seconds;
+      if(!this.ready){ this.pendingSeek=seconds; return; }
+      this.pendingSeek=undefined;
+      this.player.setCurrentTime(seconds);
+      this.player.play();
+   }
+   pause(){
+      this.pendingSeek=undefined;
+      if(this.ready) this.player.pause();
+   }
+}
+
 class SyncMedia {
 	/* class for a single syncmedia (media URL) */
 	div = undefined;
@@ -35,7 +88,7 @@ class SyncMedia {
 	static async make(div){
 		let ret = new SyncMedia();
 		ret.div = div;
-		ret.mediaType = SyncMedia.getMediaType(div.getAttribute('data-uri'));
+		ret.mediaType = div.getAttribute('data-provider') ?? SyncMedia.getMediaType(div.getAttribute('data-uri'));
 		ret.tag = SyncMedia.getSyncmediaTag(div);
 		console.log('Making new player for ',ret.mediaType,ret.tag)
 		ret.player = await ret.makePlayer(div);
@@ -53,6 +106,7 @@ class SyncMedia {
 		//const url=new URL(uri); // this fails with "../dir/file.opus" (invalid URL)
 		//const p=url.pathname;
 		const p=uri.split('#')[0].split('?')[0];
+		if(p.startsWith('https://iframe.mediadelivery.net/')) return 'playerjs';
 		if(p.endsWith('.mp3') || p.endsWith('.m4a') || p.endsWith('.opus') || p.endsWith('.webm') || p.endsWith('.ogg') || p.endsWith('.wav') || p.endsWith('.flac')) return 'wavesurfer';
          //'audio';
 		return 'vidstack';
@@ -71,7 +125,7 @@ class SyncMedia {
 				console.debug('Non-audio tagged hyperlink?',a.href);
 				continue;
 			}
-			console.assert(SyncMedia.getMediaType(a.href)==this.mediaType);
+			console.assert(this.div.hasAttribute('data-provider') || SyncMedia.getMediaType(a.href)==this.mediaType);
 			/* arm the timestamp */
 			a.addEventListener("click", async(ev) => this.timestampClicked(ev));
          let spans=[];
@@ -181,8 +235,18 @@ class SyncMedia {
 				div.style.display="block"; div.style.position="sticky"; div.classList.add("sticky-top"); div.style.zIndex=2000;
 				return pl;
 			}
+			case "playerjs": {
+				const playerjs=await loadPlayerjs();
+				// don't wait for `ready`: a blocked video must not stall the other players
+				const pl=new PlayerjsPlayer(playerjs,div,uri,{
+					onplay: () => { this.pauseOthers(); div.classList.add("syncmedia-player-playing"); },
+					onpause: () => { div.classList.remove("syncmedia-player-playing"); },
+				});
+				div.style.display="block"; div.style.position="sticky"; div.classList.add("sticky-top"); div.style.zIndex=2000;
+				return pl;
+			}
 			default:
-				console.error('Undefined mediaType (should be one of: audio, vidstack)',this.mediaType);
+				console.error('Undefined mediaType (should be one of: audio, wavesurfer, vidstack, playerjs)',this.mediaType);
 				return undefined;
 		};
 	}
@@ -209,6 +273,10 @@ class SyncMedia {
 				pl.currentTime=tNew;
 				pl.paused=false;
 				break;
+			case "playerjs":
+				for(let sm of SyncMedia.instances) if(sm!=this) sm.pause();
+				pl.playFrom(tNew);
+				break;
 			default:
 				console.error("mediaType not one of 'audio','vidstack'?",this.mediaType);
 		};
@@ -223,6 +291,7 @@ class SyncMedia {
 			case "audio": return this.player.currentTime;
          case "wavesurfer": return this.player.getCurrentTime();
 			case "vidstack": return this.player.currentTime;
+			case "playerjs": return this.player.currentTime;
 		}
 	}
 	pause(){
@@ -230,6 +299,7 @@ class SyncMedia {
 			case "audio": if(!this.player.paused) this.player.pause(); return;
          case "wavesurfer": this.player.pause(); return;
 			case "vidstack": if(!this.player.paused) this.player.pause(); return;
+			case "playerjs": this.player.pause(); return;
 		}
 	}
 };

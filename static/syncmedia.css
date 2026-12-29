@@ -41,3 +41,12 @@ html[data-syncmedia-show="symbol"] a.syncmedia.reference.external::after {conten
 html[data-syncmedia-show="symbol"] a.syncmedia.reference.external { font-size: 0; display: inline-block; position: relative; /* make the click target larger */ height: 2em;}
 html[data-syncmedia-show="hidden"] a.syncmedia.reference.external { display: none; }
 
+
+/* embedded (player.js) video: 16:9, at most 40% of the screen height so that sticky player leaves room for text */
+.syncmedia-player iframe {
+   display: block;
+   width: min(100%, 40vh * 16 / 9);
+   aspect-ratio: 16 / 9;
+   margin-inline: auto;
+   border: 0;
+}

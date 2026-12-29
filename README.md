@@ -8,6 +8,8 @@ This extension defines two user-facing elements:
 
    - `show`: whether the source itself should be shown in the document; this is a large loudspeaker in HTML, and QR code in LaTeX (with URL on the side). Off by default.
    - `offset`: time (in seconds or hh:mm:ss) which will be added to `sync` marks when starting playback. Zero by default.
+   - `provider`: `playerjs` embeds the URL in an iframe controlled via [player.js](https://github.com/embedly/player.js). Selected automatically for Bunny Stream (`https://iframe.mediadelivery.net/embed/…`), so only needed for other hosts. Other URLs are played by Vidstack (YouTube, Vimeo, video files) or WaveSurfer (audio files).
+
    - `duration`: free-form informative string; accepted, but not used at the moment.
 
 * `sync` role, taking a timestamp as parameter (e.g. `1:03:43` or `3:45`). The parameters must be non-decreasing. The sync role renders in the output as follows:

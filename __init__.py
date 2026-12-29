@@ -96,8 +96,9 @@ def visit_syncmedia_node_html(self,node):
         self.body.append(self.starttag(node,'a','',**atts))
         self.body.append('🔊')
 def depart_syncmedia_node_html(self,node):
+    # the non-inline player is a link wrapped in a div
+    if not INLINE_PLAYER: self.body.append('</a>')
     self.body.append('</div>')
-    self.depart_reference(node)
 
 def visit_syncmedia_node_text(self,node): pass
 

@@ -105,6 +105,9 @@ class SyncMedia {
          // console.log(match[1],a,spans);
          this.timestamps.push(new Timestamp(parseInt(match[1]),a,spans));
 		}
+      /* there is no next timestamp to stop at for the last one: don't go past its paragraph */
+      const last=this.timestamps.at(-1);
+      if(last) last.spans=last.spans.filter((span)=>last.element.parentElement.contains(span));
 	}
 
    /* common callbacks for audio */
@@ -155,7 +158,7 @@ class SyncMedia {
             const pl=WaveSurfer.create({container:this.div,url:uri,dragToSeek:true,mediaControls:true,crossOrigin:'anonymous',height:30,plugins:[hover]
                ,...(cached?.etag===etag && {peaks:cached.peaks,duration:cached.duration})
             });
-            if(!cached) pl.once('decode',duration => {localStorage.setItem('peaks:'+uri,JSON.stringify({etag,peaks:pl.exportPeaks(),duration})); });
+            if(cached?.etag!==etag) pl.once('decode',duration => {localStorage.setItem('peaks:'+uri,JSON.stringify({etag,peaks:pl.exportPeaks(),duration})); });
             pl.on('play',()=>this.audioOnplay(div));
             pl.on('pause',()=>this.audioOnpause(div));
             pl.on('dblclick',()=>pl.play());
@@ -321,7 +324,9 @@ document.addEventListener("DOMContentLoaded", async() => {
 	// console.log('Iterating over all syncmedia-player divs');
 	for(let div of Array.from(document.querySelectorAll("div.syncmedia-player"))){
 		console.log(div)
-		SyncMedia.instances.push(await SyncMedia.make(div));
+		// failure of one player must not prevent creating the others
+		try{ SyncMedia.instances.push(await SyncMedia.make(div)); }
+		catch(err){ console.error('Failed to create player for',div.getAttribute('data-uri'),err); }
 	}
 	if(SyncMedia.instances.length==0){
       // hide all syncmedia icons in the navbar, if present
